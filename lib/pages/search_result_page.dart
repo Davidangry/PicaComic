@@ -171,6 +171,10 @@ class _SearchResultPageState extends State<_SearchResultPage> {
     }
   }
 
+  bool get hasSearchOptions =>
+      ComicSource.find(sourceKey)?.searchPageData?.searchOptions?.isNotEmpty ??
+      false;
+
   @override
   Widget build(BuildContext context) {
     Widget trailing;
@@ -187,13 +191,15 @@ class _SearchResultPageState extends State<_SearchResultPage> {
             icon: const Icon(Icons.dataset_outlined),
             onPressed: changeSource,
           ),
-          const SizedBox(
-            width: 4,
-          ),
-          Button.icon(
-            icon: const Icon(Icons.tune),
-            onPressed: showSearchOptions,
-          ),
+          if (hasSearchOptions) ...[
+            const SizedBox(
+              width: 4,
+            ),
+            Button.icon(
+              icon: const Icon(Icons.tune),
+              onPressed: showSearchOptions,
+            ),
+          ],
         ],
       );
     }
@@ -275,10 +281,11 @@ class _SearchResultPageState extends State<_SearchResultPage> {
           value: 0,
           child: Text("切换源".tl),
         ),
-        PopupMenuItem(
-          value: 1,
-          child: Text("搜索选项".tl),
-        ),
+        if (hasSearchOptions)
+          PopupMenuItem(
+            value: 1,
+            child: Text("搜索选项".tl),
+          ),
       ],
     ).then((value) {
       if (value == 0) {
