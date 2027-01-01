@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/widgets.dart';
 import 'package:pica_comic/components/components.dart';
 import 'package:pica_comic/foundation/app.dart';
@@ -183,8 +185,19 @@ final htManga = ComicSource.named(
   ],
   searchPageData: SearchPageData.named(
     loadPage: (keyword, page, options) {
-      return HtmangaNetwork().search(keyword, page);
+      var sort = options.isNotEmpty ? options[0] : "create_time_DESC";
+      return HtmangaNetwork().search(keyword, page, sort);
     },
+    searchOptions: [
+      SearchOptions(
+        LinkedHashMap.of({
+          "create_time_DESC": "最新发布",
+          "create_time_ASC": "最早发布",
+          "relevance": "相关度",
+        }),
+        "排序",
+      ),
+    ],
   ),
   comicPageBuilder: (context, id, cover) {
     return HtComicPage(
