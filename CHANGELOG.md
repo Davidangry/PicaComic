@@ -12,6 +12,12 @@
   - 为简介、上传者、头像、投稿数等节点补充空安全处理，防止页面缺少可选字段时详情页解析崩溃。
 - **修复损坏的 `.data` 漫画源数据文件导致应用初始化失败的问题**（参考上游 Issue #291 / PR #295）：
   - 在 `ComicSource.loadData()` 中捕获 JSON 解析异常并回退为空数据，避免阻断后续 `AppTranslation.init()` 触发 `LateInitializationError`。
+- **适配 nhentai 新版 SvelteKit 前端 / API v2（修复解析报错）**：
+  - 根因：nhentai 官网已重构为 SvelteKit 前端，旧版 HTML DOM 解析器（`h3#gallery_id`、`div#cover > a > img`、`div.gallery` 等）失效并触发 `Null check operator used on a null value`。
+  - 修复：将 `NhentaiNetwork`（首页热门与最新、加载更多、搜索、分类/标签、随机推荐、详情、评论、阅读图片列表、收藏）全面迁移至官方 `/api/v2` JSON 接口，并解码标题 HTML 实体。
+- **补充绅士漫画搜索排序选项并优化无选项源的搜索界面**：
+  - 为绅士漫画（`htmanga`）新增搜索排序选项（最新发布 / 最早发布 / 相关度）。
+  - 在 `SearchResultPage` 中，当某漫画源未定义 `searchOptions` 时自动隐藏“搜索选项”按钮，避免弹出空白对话框。
 - **放宽阅读自动翻页时间间隔上限至 1 分钟（60s）**：
   - 将全局阅读设置（`lib/pages/settings/reading_settings.dart`）和阅读器内设置面板（`lib/pages/reader/reading_settings.dart`）的自动翻页间隔滑块上限从 `20s` 调整为 `60s`（步进 1s），并添加范围 clamp 保护。
 - **修复无签名配置文件时 Android APK 无法构建的问题**：
