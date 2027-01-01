@@ -66,10 +66,12 @@ class _ReadingSettingsState extends State<ReadingSettings> {
                     left: -20,
                     right: 0,
                     child: Slider(
-                      max: 20,
+                      max: 60,
                       min: 0,
-                      divisions: 20,
-                      value: int.parse(appdata.settings[33]).toDouble(),
+                      divisions: 60,
+                      value: int.parse(appdata.settings[33])
+                          .toDouble()
+                          .clamp(0, 60),
                       overlayColor: WidgetStateColor.resolveWith(
                               (states) => Colors.transparent),
                       onChanged: (v) {
