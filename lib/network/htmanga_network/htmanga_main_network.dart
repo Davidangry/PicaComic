@@ -9,6 +9,7 @@ import 'package:pica_comic/network/cookie_jar.dart';
 import 'package:pica_comic/network/htmanga_network/models.dart';
 import 'package:pica_comic/network/app_dio.dart';
 import 'package:pica_comic/network/res.dart';
+import 'package:html/dom.dart';
 import 'package:html/parser.dart';
 import 'package:pica_comic/pages/pre_search_page.dart';
 import 'package:pica_comic/tools/extensions.dart';
@@ -135,16 +136,20 @@ class HtmangaNetwork {
           var name = c.querySelector("div.info > div.title > a")!.text;
           var infoCol = c.querySelector("div.info > div.info_col")!.text;
           var lr = infoCol.split(",");
-          var time = lr[0];
+          var time = lr[0].trim();
+          var info = lr.length > 1 ? lr[1] : "";
+          var isChapter = info.contains("話");
           var pagesStr = "";
-          for (int i = 0; i < lr[1].length; i++) {
-            if (lr[1][i].isNum) {
-              pagesStr += lr[1][i];
+          for (int i = 0; i < info.length; i++) {
+            if (info[i].isNum) {
+              pagesStr += info[i];
             }
           }
-          var pages = int.parse(pagesStr);
+          var count = pagesStr == "" ? 0 : int.parse(pagesStr);
           try {
-            comics.add(HtComicBrief(name, time, image, id, pages));
+            comics.add(HtComicBrief(name, time, image, id,
+                isChapter ? 0 : count,
+                chapterCount: isChapter ? count : 0));
           } finally {}
         }
         comicsRes.add(comics);
@@ -205,16 +210,20 @@ class HtmangaNetwork {
                   .replaceAll("</em>", "");
           var infoCol = comic.querySelector("div.info > div.info_col")!.text;
           var lr = infoCol.split("，");
-          var time = lr[1].removeAllBlank;
+          var time = lr.length > 1 ? lr[1].removeAllBlank : "";
           time = time.replaceAll("\n", "");
+          var info = lr[0];
+          var isChapter = info.contains("話");
           var pagesStr = "";
-          for (int i = 0; i < lr[0].length; i++) {
-            if (lr[0][i].isNum) {
-              pagesStr += lr[0][i];
+          for (int i = 0; i < info.length; i++) {
+            if (info[i].isNum) {
+              pagesStr += info[i];
             }
           }
-          var pages = pagesStr == "" ? 0 : int.parse(pagesStr);
-          comics.add(HtComicBrief(name, time, image, id, pages));
+          var count = pagesStr == "" ? 0 : int.parse(pagesStr);
+          comics.add(HtComicBrief(name, time, image, id,
+              isChapter ? 0 : count,
+              chapterCount: isChapter ? count : 0));
         } catch (e) {
           continue;
         }
@@ -254,10 +263,9 @@ class HtmangaNetwork {
         page, searchPage: true);
   }
 
-  /// 获取漫画详情, subData为第一页的缩略图
+  /// 获取漫画详情, 合集同时解析章节目录
   Future<Res<HtComicInfo>> getComicInfo(String id) async {
-    var res =
-        await get("$baseUrl/photos-index-page-1-aid-$id.html", cache: false);
+    var res = await get("$baseUrl/photos-index-aid-$id.html", cache: false);
     if (res.error) {
       return Res(null, errorMessage: res.errorMessage);
     }
@@ -270,18 +278,23 @@ class HtmangaNetwork {
           .attributes["src"]!;
       coverPath = "https://${coverPath.replaceFirst(RegExp(r'^/+'), '')}";
       var labels = document.querySelectorAll("div.asTBcell.uwconn > label");
-      var category = labels.isNotEmpty && labels[0].text.contains("：")
-          ? labels[0].text.split("：")[1]
-          : "";
-      var pages = labels.length > 1 && labels[1].text.contains("：")
-          ? int.tryParse(
-                  RegExp(r"\d+").firstMatch(labels[1].text.split("：")[1])?[0] ??
-                      "0") ??
-              0
-          : 0;
+      var category = "";
+      var pages = 0;
+      for (var label in labels) {
+        var text = label.text;
+        if (text.contains("分類") && text.contains("：")) {
+          category = text.split("：")[1].trim();
+        } else if (text.contains("頁數") && text.contains("：")) {
+          pages = int.tryParse(
+                  RegExp(r"\d+").firstMatch(text.split("：")[1])?[0] ?? "") ??
+              0;
+        }
+      }
       var tagsDom = document.querySelectorAll("a.tagshow");
       var tags = <String, String>{};
       for (var tag in tagsDom) {
+        // 列表模式下的章节链接也复用了 tagshow 样式, 需排除
+        if (tag.attributes.containsKey("data-chid")) continue;
         var link = tag.attributes["href"] ?? "";
         tags[tag.text] = link;
       }
@@ -303,15 +316,123 @@ class HtmangaNetwork {
               document.querySelector("div.asTBcell.uwuinfo > p > font")?.text ??
                   "0") ??
           0;
+      // 合集作品包含章节目录, 解析所有分页的章节
+      var chapters = await _collectChapters(document, id);
       var photosDom = document.querySelectorAll("div.pic_box.tb > a > img");
-      var photos = List<String>.generate(photosDom.length,
-          (index) => "https:${photosDom[index].attributes["src"]!}");
-      return Res(
-          HtComicInfo(id, coverPath, name, category, pages, tags, description,
-              uploader, avatar, uploadNum, photos));
+      // 合集的 pic_box 是章节封面, 不作为作品预览图
+      var photos = chapters.isNotEmpty
+          ? <String>[]
+          : List<String>.generate(photosDom.length,
+              (index) => "https:${photosDom[index].attributes["src"]!}");
+      return Res(HtComicInfo(id, coverPath, name, category, pages, tags,
+          description, uploader, avatar, uploadNum, photos,
+          chapters: chapters));
     } catch (e, s) {
       LogManager.addLog(LogLevel.error, "Data Analyse", "$e\n$s");
       return Res(null, errorMessage: e.toString());
+    }
+  }
+
+  /// 仅获取合集的章节目录, 普通作品返回空列表
+  Future<Res<List<HtChapter>>> getChapters(String id) async {
+    var res = await get("$baseUrl/photos-index-aid-$id.html", cache: false);
+    if (res.error) {
+      return Res(null, errorMessage: res.errorMessage);
+    }
+    try {
+      var document = parse(res.data);
+      return Res(await _collectChapters(document, id));
+    } catch (e, s) {
+      LogManager.addLog(LogLevel.error, "Data Analyse", "$e\n$s");
+      return Res(null, errorMessage: e.toString());
+    }
+  }
+
+  /// 从合集详情页解析章节目录, 并处理章节列表分页
+  Future<List<HtChapter>> _collectChapters(
+      Document document, String id) async {
+    var chapters = _parseChapters(document);
+    var pub = document.querySelector("#sr_pub");
+    if (pub != null) {
+      var order = pub.attributes["data-order"] ?? "asc";
+      var total = int.tryParse(pub.attributes["data-total"] ?? "") ?? 0;
+      var per = int.tryParse(pub.attributes["data-per"] ?? "") ?? 12;
+      var maxPage = (total > 0 && per > 0) ? (total + per - 1) ~/ per : 1;
+      var pageUrl = pub.attributes["data-pageurl"] ?? "";
+      for (var page = 2; page <= maxPage; page++) {
+        var url = "$baseUrl/photos-index-aid-$id-page-$page.html";
+        if (pageUrl.isNotEmpty) {
+          var path = Uri.decodeFull(pageUrl)
+              .replaceAll("[#page#]", "$page")
+              .replaceAll("%5B%23page%23%5D", "$page");
+          url = path.startsWith("http")
+              ? path
+              : "$baseUrl${path.startsWith("/") ? "" : "/"}$path";
+        }
+        var pageRes = await get(url, cache: false);
+        if (pageRes.error) break;
+        chapters.addAll(_parseChapters(parse(pageRes.data)));
+      }
+      var seen = <String>{};
+      var result = <HtChapter>[];
+      for (var chapter in chapters) {
+        if (seen.add(chapter.id)) {
+          result.add(chapter);
+        }
+      }
+      _sortChapters(result, order);
+      return result;
+    }
+    return chapters;
+  }
+
+  /// 解析详情页中的章节目录, 兼容列表模式与缩略图模式
+  List<HtChapter> _parseChapters(Document document) {
+    var chapters = <HtChapter>[];
+    for (var element in document.querySelectorAll("[data-chid]")) {
+      var chapterId = element.attributes["data-chid"]?.trim() ?? "";
+      if (chapterId.isEmpty) continue;
+      String title;
+      if (element.localName == "a") {
+        title = element.text;
+      } else {
+        var ep = element.querySelector(".sr_ep")?.text.trim() ?? "";
+        var nameEl = element.querySelector(".title .name a") ??
+            element.querySelector("a[href*='photos-slide']");
+        var name = (nameEl?.attributes["title"] ?? nameEl?.text ?? "").trim();
+        title = [ep, name].where((e) => e.isNotEmpty).join(" ");
+      }
+      title = title.replaceAll(RegExp(r"\s+"), " ").trim();
+      if (title.isEmpty) {
+        title = "第${chapters.length + 1}話";
+      }
+      chapters.add(HtChapter(chapterId, title));
+    }
+    return chapters;
+  }
+
+  /// 章节按话数升序排列; 标题不含话数时按站点返回顺序处理
+  void _sortChapters(List<HtChapter> chapters, String order) {
+    var numbers = <int?>[];
+    for (var chapter in chapters) {
+      var match = RegExp(r"第\s*(\d+)\s*[話话章]").firstMatch(chapter.title);
+      numbers.add(match == null ? null : int.tryParse(match[1]!));
+    }
+    if (chapters.isNotEmpty && numbers.every((e) => e != null)) {
+      var indexes = List<int>.generate(chapters.length, (i) => i);
+      indexes.sort((a, b) {
+        var r = numbers[a]!.compareTo(numbers[b]!);
+        return r != 0 ? r : a.compareTo(b);
+      });
+      var sorted = [for (var i in indexes) chapters[i]];
+      chapters
+        ..clear()
+        ..addAll(sorted);
+    } else if (order == "desc") {
+      var reversed = chapters.reversed.toList();
+      chapters
+        ..clear()
+        ..addAll(reversed);
     }
   }
 
@@ -333,6 +454,28 @@ class HtmangaNetwork {
   }
 
   Future<Res<List<String>>> getImages(String id) async {
+    var res = await _getGalleryImages(id);
+    if (res.error) {
+      return res;
+    }
+    if (res.data.isNotEmpty) {
+      return res;
+    }
+    // 合集页的 gallery 接口只返回占位内容, 回退到第一章
+    var chaptersRes = await getChapters(id);
+    if (!chaptersRes.error && chaptersRes.data.isNotEmpty) {
+      var chapterRes = await _getGalleryImages(chaptersRes.data.first.id);
+      if (chapterRes.error) {
+        return chapterRes;
+      }
+      if (chapterRes.data.isNotEmpty) {
+        return chapterRes;
+      }
+    }
+    return const Res(null, errorMessage: "未找到图片");
+  }
+
+  Future<Res<List<String>>> _getGalleryImages(String id) async {
     var res = await get("$baseUrl/photos-gallery-aid-$id.html", cache: false);
     if (res.error) {
       return Res(null, errorMessage: res.errorMessage);
@@ -341,7 +484,10 @@ class HtmangaNetwork {
       var urls = RegExp(r'''(?<=//)[^\\"'<>|`\s]+''').allMatches(res.data);
       var images = <String>[];
       for (var url in urls) {
-        images.add("https://${url[0]!}");
+        var image = "https://${url[0]!}";
+        if (!images.contains(image)) {
+          images.add(image);
+        }
       }
       return Res(images);
     } catch (e, s) {

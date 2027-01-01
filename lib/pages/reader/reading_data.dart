@@ -274,13 +274,19 @@ class HtReadingData extends ReadingData {
   @override
   final String id;
 
-  HtReadingData(this.title, this.id,);
+  /// 合集的章节, 键为章节 id, 值为章节标题
+  final Map<String, String>? _eps;
+
+  HtReadingData(this.title, this.id, [List<HtChapter>? chapters])
+      : _eps = (chapters == null || chapters.isEmpty)
+            ? null
+            : {for (var chapter in chapters) chapter.id: chapter.title};
 
   @override
-  Map<String, String>? get eps => null;
+  Map<String, String>? get eps => _eps;
 
   @override
-  bool get hasEp => false;
+  bool get hasEp => _eps != null && _eps.length > 1;
 
   @override
   String get sourceKey => "htManga";
@@ -293,7 +299,9 @@ class HtReadingData extends ReadingData {
 
   @override
   Future<Res<List<String>>> loadEpNetwork(int ep) {
-    return HtmangaNetwork().getImages(id);
+    // 合集按章节 id 加载, 普通作品直接使用作品 id
+    var target = _eps?.keys.elementAtOrNull(ep - 1) ?? id;
+    return HtmangaNetwork().getImages(target);
   }
 
   @override

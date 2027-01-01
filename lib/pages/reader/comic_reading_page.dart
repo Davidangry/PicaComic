@@ -25,6 +25,7 @@ import 'package:pica_comic/network/eh_network/eh_models.dart';
 import 'package:pica_comic/network/eh_network/get_gallery_id.dart';
 import 'package:pica_comic/base.dart';
 import 'package:pica_comic/network/htmanga_network/htmanga_main_network.dart';
+import 'package:pica_comic/network/htmanga_network/models.dart';
 import 'package:pica_comic/network/jm_network/jm_models.dart';
 import 'package:pica_comic/network/nhentai_network/nhentai_main_network.dart';
 import 'package:pica_comic/network/res.dart';
@@ -143,11 +144,18 @@ class ComicReadingPage extends StatelessWidget {
   }
 
   ComicReadingPage.htmanga(String target, String title,
-      {super.key, this.initialPage = 1})
-      : initialEp = 1,
-        readingData = HtReadingData(title, target) {
+      {super.key,
+      List<HtChapter>? chapters,
+      int initialEp = 1,
+      this.initialPage = 1})
+      : initialEp = chapters != null && chapters.isNotEmpty
+            ? (initialEp < 1
+                ? 1
+                : (initialEp > chapters.length ? chapters.length : initialEp))
+            : (initialEp < 1 ? 1 : initialEp),
+        readingData = HtReadingData(title, target, chapters) {
     StateController.put(ComicReadingPageLogic(
-        initialEp,
+        this.initialEp,
         readingData,
         initialPage,
         () => _updateHistory(

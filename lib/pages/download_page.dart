@@ -88,6 +88,7 @@ extension ReadComic on DownloadedItem {
         () => ComicReadingPage.htmanga(
           comic.comic.id,
           comic.comic.title,
+          chapters: comic.comic.chapters,
           initialPage: ep == null ? history.page : 0,
         ),
       );

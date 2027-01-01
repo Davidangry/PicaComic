@@ -75,7 +75,24 @@ class HtComicPage extends BaseComicPage<HtComicInfo> {
   }
 
   @override
-  EpsData? get eps => null;
+  EpsData? get eps {
+    var chapters = data?.chapters ?? const <HtChapter>[];
+    if (chapters.isEmpty) return null;
+    return EpsData(
+      chapters.map((e) => e.title).toList(),
+      (index) async {
+        await History.findOrCreate(data!);
+        App.globalTo(
+          () => ComicReadingPage.htmanga(
+            data!.target,
+            data!.title,
+            chapters: data!.chapters,
+            initialEp: index + 1,
+          ),
+        );
+      },
+    );
+  }
 
   @override
   String? get introduction => data!.description;
@@ -93,7 +110,9 @@ class HtComicPage extends BaseComicPage<HtComicInfo> {
       () => ComicReadingPage.htmanga(
         data!.target,
         data!.title,
-        initialPage: history!.page,
+        chapters: data!.chapters,
+        initialEp: history!.ep > 0 ? history.ep : 1,
+        initialPage: history.page,
       ),
     );
   }
@@ -115,10 +134,14 @@ class HtComicPage extends BaseComicPage<HtComicInfo> {
       ));
 
   @override
-  ThumbnailsData? get thumbnailsCreator => ThumbnailsData(
-      data!.thumbnails,
-      (page) => HtmangaNetwork().getThumbnails(data!.id, page),
-      (data!.pages / 12).ceil());
+  ThumbnailsData? get thumbnailsCreator {
+    // 合集展示章节目录, 不展示页面预览
+    if (data == null || data!.isSeries) return null;
+    return ThumbnailsData(
+        data!.thumbnails,
+        (page) => HtmangaNetwork().getThumbnails(data!.id, page),
+        (data!.pages / 12).ceil());
+  }
 
   @override
   String? get title => data?.name.removeAllBlank;

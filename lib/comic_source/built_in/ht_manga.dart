@@ -239,7 +239,9 @@ class _HtComicTile extends ComicTile {
   }
 
   @override
-  String get subTitle => "${comic.pages} Pages";
+  String get subTitle => comic.chapterCount > 0
+      ? "${comic.chapterCount} 話"
+      : "${comic.pages} Pages";
 
   @override
   ActionFunc? get read => () async {
@@ -259,6 +261,8 @@ class _HtComicTile extends ComicTile {
             () => ComicReadingPage.htmanga(
               res.data.id,
               comic.name,
+              chapters: res.data.chapters,
+              initialEp: history.ep > 0 ? history.ep : 1,
               initialPage: history.page,
             ),
           );
