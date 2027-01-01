@@ -239,7 +239,8 @@ class HtmangaNetwork {
     }
   }
 
-  Future<Res<List<HtComicBrief>>> search(String keyword, int page) {
+  Future<Res<List<HtComicBrief>>> search(String keyword, int page,
+      [String sort = "create_time_DESC"]) {
     if (keyword != "") {
       appdata.searchHistory.remove(keyword);
       appdata.searchHistory.add(keyword);
@@ -249,7 +250,7 @@ class HtmangaNetwork {
             () => StateController.find<PreSearchController>().update())
         .onError((error, stackTrace) => null);
     return getComicList(
-        "$baseUrl/search/?q=${Uri.encodeComponent(keyword)}&f=_all&s=create_time_DESC&syn=yes",
+        "$baseUrl/search/?q=${Uri.encodeComponent(keyword)}&f=_all&s=$sort&syn=yes",
         page, searchPage: true);
   }
 
