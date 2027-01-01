@@ -12,5 +12,7 @@
   - 为简介、上传者、头像、投稿数等节点补充空安全处理，防止页面缺少可选字段时详情页解析崩溃。
 - **修复损坏的 `.data` 漫画源数据文件导致应用初始化失败的问题**（参考上游 Issue #291 / PR #295）：
   - 在 `ComicSource.loadData()` 中捕获 JSON 解析异常并回退为空数据，避免阻断后续 `AppTranslation.init()` 触发 `LateInitializationError`。
+- **放宽阅读自动翻页时间间隔上限至 1 分钟（60s）**：
+  - 将全局阅读设置（`lib/pages/settings/reading_settings.dart`）和阅读器内设置面板（`lib/pages/reader/reading_settings.dart`）的自动翻页间隔滑块上限从 `20s` 调整为 `60s`（步进 1s），并添加范围 clamp 保护。
 - **修复无签名配置文件时 Android APK 无法构建的问题**：
   - 在 `android/app/build.gradle` 中判断 `key.properties` 是否存在，缺失时自动回退至默认调试签名，并新增 `.github/workflows/build_android_windows.yml` 支持在 GitHub Actions 一键构建 Android APK 与 Windows 发行包。
