@@ -267,27 +267,41 @@ class HtmangaNetwork {
           .querySelector(
               "div.userwrap > div.asTB > div.asTBcell.uwthumb > img")!
           .attributes["src"]!;
-      coverPath = "https:$coverPath";
-      coverPath = coverPath.replaceRange(6, 8, "");
+      coverPath = "https://${coverPath.replaceFirst(RegExp(r'^/+'), '')}";
       var labels = document.querySelectorAll("div.asTBcell.uwconn > label");
-      var category = labels[0].text.split("：")[1];
-      var pages = int.parse(
-          RegExp(r"\d+").firstMatch(labels[1].text.split("：")[1])![0]!);
+      var category = labels.isNotEmpty && labels[0].text.contains("：")
+          ? labels[0].text.split("：")[1]
+          : "";
+      var pages = labels.length > 1 && labels[1].text.contains("：")
+          ? int.tryParse(
+                  RegExp(r"\d+").firstMatch(labels[1].text.split("：")[1])?[0] ??
+                      "0") ??
+              0
+          : 0;
       var tagsDom = document.querySelectorAll("a.tagshow");
       var tags = <String, String>{};
       for (var tag in tagsDom) {
-        var link = tag.attributes["href"]!;
+        var link = tag.attributes["href"] ?? "";
         tags[tag.text] = link;
       }
-      var description = document.querySelector("div.asTBcell.uwconn > p")!.text;
+      var description =
+          document.querySelector("div.asTBcell.uwconn > p")?.text ?? "";
       var uploader =
-          document.querySelector("div.asTBcell.uwuinfo > a > p")!.text;
-      var avatar = document
-          .querySelector("div.asTBcell.uwuinfo > a > img")!
-          .attributes["src"]!;
-      avatar = "$baseUrl/$avatar";
-      var uploadNum = int.parse(
-          document.querySelector("div.asTBcell.uwuinfo > p > font")!.text);
+          document.querySelector("div.asTBcell.uwuinfo > a > p")?.text ?? "";
+      var avatarSrc = document
+          .querySelector("div.asTBcell.uwuinfo > a > img")
+          ?.attributes["src"];
+      var avatar = avatarSrc == null
+          ? ""
+          : (avatarSrc.startsWith("http")
+              ? avatarSrc
+              : (avatarSrc.startsWith("//")
+                  ? "https:$avatarSrc"
+                  : "$baseUrl/$avatarSrc"));
+      var uploadNum = int.tryParse(
+              document.querySelector("div.asTBcell.uwuinfo > p > font")?.text ??
+                  "0") ??
+          0;
       var photosDom = document.querySelectorAll("div.pic_box.tb > a > img");
       var photos = List<String>.generate(photosDom.length,
           (index) => "https:${photosDom[index].attributes["src"]!}");
@@ -318,12 +332,12 @@ class HtmangaNetwork {
   }
 
   Future<Res<List<String>>> getImages(String id) async {
-    var res = await get("$baseUrl/photos-gallery-aid-$id.html");
+    var res = await get("$baseUrl/photos-gallery-aid-$id.html", cache: false);
     if (res.error) {
       return Res(null, errorMessage: res.errorMessage);
     }
     try {
-      var urls = RegExp(r"(?<=//)[\w./\[\]()-]+").allMatches(res.data);
+      var urls = RegExp(r'''(?<=//)[^\\"'<>|`\s]+''').allMatches(res.data);
       var images = <String>[];
       for (var url in urls) {
         images.add("https://${url[0]!}");
